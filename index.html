@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Free, private loan payoff calculator and visualizer. Compare debt avalanche vs. snowball strategies, see interest saved, and track your debt-free date." />
+  <meta name="theme-color" content="#f6f4ef" />
+  <meta property="og:title" content="unbury — Loan Payoff Calculator" />
+  <meta property="og:description" content="Enter your loans and monthly payment to visualize payoffs, compare avalanche vs. snowball, and see total interest saved." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d4e3e'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='21' font-weight='700' fill='%23f6f4ef'%3Eu%3C/text%3E%3C/svg%3E" />
+  <title>unbury — Loan Payoff Calculator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>unbury</h1>
+        <span class="brand-sep" aria-hidden="true">/</span>
+        <p class="subtitle">Loan payoff &amp; interest calculator</p>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-print" class="text-btn" type="button">Print</button>
+        <button id="btn-reset-demo" class="text-btn" type="button">Reset example</button>
+        <button id="btn-clear-all" class="text-btn" type="button">Clear</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- Left Column: Inputs -->
+      <aside class="inputs-panel" aria-label="Loan and payment settings">
+        <section class="panel-block payment-section">
+          <div class="section-header">
+            <h2>Monthly payment</h2>
+            <span id="min-req-badge" class="meta-text">Min: $0</span>
+          </div>
+
+          <div class="payment-input-row">
+            <label for="monthly-payment-input" class="sr-only">Total monthly payment</label>
+            <div class="currency-input currency-input-lg">
+              <span class="prefix">$</span>
+              <input id="monthly-payment-input" type="number" min="0" step="25" inputmode="decimal" />
+            </div>
+            <span class="per-month">/ mo</span>
+          </div>
+
+          <div class="slider-wrap">
+            <label for="monthly-payment-slider" class="sr-only">Adjust total monthly payment</label>
+            <input id="monthly-payment-slider" type="range" min="0" max="5000" step="25" />
+            <div class="slider-labels">
+              <span id="slider-min-label">$0</span>
+              <span id="extra-payment-label" class="extra-note">+$0 extra</span>
+              <span id="slider-max-label">$5,000</span>
+            </div>
+          </div>
+
+          <div id="payment-warning" class="notice notice-warning hidden" role="alert"></div>
+
+          <div class="strategy-section">
+            <div class="field-heading">Payoff order</div>
+            <div class="strategy-tabs" role="radiogroup" aria-label="Payoff strategy">
+              <button type="button" class="seg-btn active" data-strategy="avalanche" aria-pressed="true">
+                <span class="seg-title">Avalanche</span>
+                <span class="seg-sub">Highest APR</span>
+              </button>
+              <button type="button" class="seg-btn" data-strategy="snowball" aria-pressed="false">
+                <span class="seg-title">Snowball</span>
+                <span class="seg-sub">Lowest balance</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-block loans-section">
+          <div class="section-header">
+            <h2>Loans <span id="loan-count" class="count-inline">0</span></h2>
+            <button id="btn-add-loan" class="btn-outline" type="button">+ Add loan</button>
+          </div>
+
+          <div id="loans-list" class="loans-list"></div>
+
+          <div id="empty-loans" class="empty-state hidden">
+            <p>No loans added yet.</p>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Right Column: Results & Visualizations -->
+      <section class="results-column" aria-label="Payoff visualizations and summary">
+        <!-- Flat KPI Ledger Strip -->
+        <div class="kpi-strip">
+          <div class="kpi-cell">
+            <span class="kpi-label">Debt-free date</span>
+            <strong id="kpi-payoff-date" class="kpi-value">—</strong>
+            <span id="kpi-payoff-duration" class="kpi-meta">—</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Total interest</span>
+            <strong id="kpi-total-interest" class="kpi-value">$0</strong>
+            <span id="kpi-interest-saved" class="kpi-meta kpi-positive">—</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Total principal</span>
+            <strong id="kpi-total-principal" class="kpi-value">$0</strong>
+            <span id="kpi-total-paid" class="kpi-meta">Total paid: $0</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-label">Time saved</span>
+            <strong id="kpi-months-saved" class="kpi-value">0 mo</strong>
+            <span id="kpi-min-date" class="kpi-meta">Min only: —</span>
+          </div>
+        </div>
+
+        <div id="simulation-warning" class="notice notice-danger hidden" role="alert"></div>
+
+        <!-- Main Chart -->
+        <article class="panel-block chart-block">
+          <div class="chart-header">
+            <div>
+              <h2 id="main-chart-title">Remaining balance</h2>
+              <p id="main-chart-subtitle" class="chart-subtitle"></p>
+            </div>
+            <div class="underline-tabs" role="tablist" aria-label="Chart view">
+              <button type="button" class="tab-btn active" data-chart="principal" role="tab" aria-selected="true">Balances</button>
+              <button type="button" class="tab-btn" data-chart="interest" role="tab" aria-selected="false">Interest</button>
+            </div>
+          </div>
+          <div id="main-chart-container" class="chart-container"></div>
+          <div id="main-chart-legend" class="chart-legend"></div>
+        </article>
+
+        <!-- Secondary Row -->
+        <div class="secondary-grid">
+          <article class="panel-block">
+            <div class="chart-header">
+              <h2>Cost breakdown</h2>
+            </div>
+            <div id="donut-chart-container" class="donut-container"></div>
+          </article>
+
+          <article class="panel-block">
+            <div class="chart-header">
+              <h2>Strategy comparison</h2>
+            </div>
+            <div id="comparison-container" class="comparison-container"></div>
+          </article>
+        </div>
+
+        <!-- Payoff Order Timeline -->
+        <article class="panel-block">
+          <div class="chart-header">
+            <h2>Payoff order</h2>
+          </div>
+          <div id="timeline-container" class="timeline-container"></div>
+        </article>
+
+        <!-- Schedule Table -->
+        <article class="panel-block table-block">
+          <div class="chart-header">
+            <h2>Schedule</h2>
+            <div class="schedule-controls">
+              <div class="underline-tabs" role="tablist" aria-label="Schedule view">
+                <button type="button" class="tab-btn active" data-schedule="yearly" role="tab" aria-selected="true">Yearly</button>
+                <button type="button" class="tab-btn" data-schedule="monthly" role="tab" aria-selected="false">Monthly</button>
+              </div>
+              <button id="btn-export-csv" class="text-btn export-btn" type="button">Export CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="schedule-table">
+              <thead>
+                <tr>
+                  <th>Period</th>
+                  <th class="num">Payment</th>
+                  <th class="num">Principal</th>
+                  <th class="num">Interest</th>
+                  <th class="num">Remaining</th>
+                  <th>Paid off</th>
+                </tr>
+              </thead>
+              <tbody id="schedule-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Calculated using standard monthly compounding with rollover of paid-off minimums. All data stays in your browser. For estimation purposes only; not financial advice.</p>
+    </footer>
+  </div>
+
+  <div id="chart-tooltip" class="chart-tooltip hidden" role="tooltip"></div>
+
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <form method="dialog" class="confirm-body">
+      <h3 id="confirm-title" class="confirm-title"></h3>
+      <p id="confirm-message" class="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel" type="submit" value="cancel" class="btn-outline">Cancel</button>
+        <button id="confirm-ok" type="submit" value="confirm" class="btn-solid">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
